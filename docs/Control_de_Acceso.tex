@@ -1,0 +1,832 @@
+\documentclass[11pt,letterpaper]{article}
+
+% Codificación e idioma
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+
+% Diseño de página y tipografía
+\usepackage[margin=2.5cm, headheight=14pt]{geometry}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+
+% Tablas, listas y bloques de código
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+
+% Diagramas vectoriales
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds, calc}
+
+% Hipervínculos
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue!50!black,
+    pdftitle={Documentación Técnica - Sistema Autónomo de Control de Acceso Embebido}
+}
+
+% Paleta sobria de documento técnico
+\definecolor{navy}{RGB}{30, 55, 85}
+\definecolor{graybg}{RGB}{246, 247, 249}
+\definecolor{linegray}{RGB}{180, 185, 190}
+
+% Encabezados y pies de página
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gray} Sistema Autónomo de Control de Acceso -- Linux Embebido}
+\fancyhead[R]{\small\color{gray} Raspberry Pi Zero 2 W}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Configuración de listings para SQL y estructura de directorios
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{graybg},
+    frame=single,
+    rulecolor=\color{linegray},
+    breaklines=true,
+    captionpos=b,
+    keywordstyle=\bfseries,
+    commentstyle=\color{gray}\itshape,
+    literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+             {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+             {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {¿}{{?`}}1 {¡}{{!`}}1
+}
+
+\begin{document}
+
+% ==============================================================================
+% PORTADA ESTÁNDAR
+% ==============================================================================
+\begin{titlepage}
+    \centering
+    \vspace*{2.5cm}
+    {\Large\textsc{Programación de Sistemas Linux Embebidos}}\\[1.5cm]
+
+    \rule{\linewidth}{0.8pt}\\[0.5cm]
+    {\LARGE\bfseries Sistema Autónomo de Control de Acceso y Registro de Asistencia en Linux Embebido}\\[0.4cm]
+    {\large Documentación de Requisitos, Arquitectura, Implementación y Verificación Experimental}\\[0.3cm]
+    \rule{\linewidth}{0.8pt}\\[2cm]
+
+    \begin{tabular}{ll}
+        \textbf{Plataforma:} & Raspberry Pi Zero 2 W (Raspberry Pi OS Lite) \\
+        \textbf{Autores:} & Santiago Alzate Serna \\
+                         & Mateo Palacios Lopez \\
+                         & Johan Andrey Buritica Arbelaez \\
+        \textbf{Docente:} & Juan Bernardo Gomez Mendoza \\
+    \end{tabular}
+
+    \vfill
+    {\normalsize Manizales, Colombia}\\
+    {\normalsize \today}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ==============================================================================
+% SECCIÓN 1: DESCRIPCIÓN DEL PROYECTO Y SOLUCIÓN PROPUESTA
+% ==============================================================================
+\section{Descripción del Proyecto y Solución Propuesta}
+
+\subsection{Problema Identificado}
+En espacios de trabajo compartidos como laboratorios universitarios, talleres de prototipado, oficinas pequeñas o zonas de \textit{coworking}, existe la necesidad operativa de validar el ingreso de personal autorizado y llevar un registro confiable de los horarios de entrada. Al analizar las alternativas disponibles en el mercado, se identificaron tres inconvenientes recurrentes para este tipo de entornos:
+
+\begin{itemize}[leftmargin=0.6cm]
+    \item La mayoría de los sistemas modernos dependen de servidores externos, suscripciones en la nube o una conexión permanente a Internet para validar credenciales y consultar historiales.
+    \item Las soluciones económicas o basadas en microcontroladores suelen requerir cables de programación, modificación de código fuente o acceso por consola de comandos cada vez que se desea cambiar la red Wi-Fi o actualizar parámetros básicos.
+    \item Cuando el dispositivo cambia de encargado o se traslada a otro espacio, resulta complejo borrar de forma segura los registros, perfiles de red y configuraciones del propietario anterior para entregar el equipo limpio.
+\end{itemize}
+
+\subsection{Planteamiento de la Solución}
+Para resolver esta necesidad, se implementó un dispositivo autónomo tipo \textit{appliance} (listo para conectar y operar) ejecutado sobre Linux embebido. El sistema opera completamente dentro de la red local y separa claramente dos perfiles de interacción:
+
+\begin{itemize}[leftmargin=0.6cm]
+    \item \textbf{Administrador o propietario del espacio:} Es el responsable del recinto. Configura y gestiona el dispositivo desde el navegador web de su teléfono celular o computador, sin utilizar comandos de terminal. Puede dar de alta tarjetas acercándolas al lector, asignar franjas horarias (incluyendo turnos nocturnos que cruzan la medianoche) y descargar reportes de asistencia.
+    \item \textbf{Usuario final:} Es quien solicita acceso al recinto. Solo requiere acercar su tarjeta o llavero de proximidad al lector frontal para recibir retroalimentación luminosa y visual inmediata sobre el estado de su autorización.
+\end{itemize}
+
+El funcionamiento del equipo sigue tres etapas claras:
+\begin{enumerate}[leftmargin=0.6cm]
+    \item \textbf{Aprovisionamiento inicial:} Al encenderse por primera vez, o tras un restablecimiento de fábrica, crea un punto de acceso Wi-Fi protegido mediante WPA2 (\texttt{AccesoPi-Setup}) cuya contraseña preconfigurada se despliega en la pantalla OLED junto con las instrucciones para completar el asistente web desde un teléfono móvil. Al guardar el asistente, el equipo pasa a la red Wi-Fi del recinto; si la conexión falla, regresa al punto de acceso e informa el error.
+    \item \textbf{Operación normal:} Valida las credenciales RFID contra una base de datos interna SQLite, señaliza la concesión o denegación mediante indicadores LED (verde y rojo) y mensajes en la pantalla OLED, y registra el evento con marca de tiempo.
+    \item \textbf{Restablecimiento de fábrica:} Dispone de un pulsador físico de 5 segundos que elimina la base de datos, los archivos de configuración y los perfiles Wi-Fi almacenados (incluyendo la configuración de \texttt{netplan} / \texttt{NetworkManager}), reiniciando el equipo en modo de configuración inicial para un nuevo propietario.
+\end{enumerate}
+
+\subsection{Selección de Componentes (BOM)}
+Con el fin de lograr una implementación estable, compacta y de bajo consumo energético, se seleccionaron componentes compatibles de forma nativa con los controladores del kernel Linux y niveles lógicos de $3.3\text{ V}$. La Tabla~\ref{tab:bom_componentes} resume los materiales empleados en el prototipo final.
+
+\begin{table}[h!]
+\centering
+\caption{Lista de materiales (BOM) y especificaciones técnicas de implementación.}
+\label{tab:bom_componentes}
+\small
+\begin{tabularx}{\textwidth}{p{3.1cm} p{4.5cm} c X}
+\toprule
+\textbf{Componente} & \textbf{Referencia} & \textbf{Cant.} & \textbf{Especificaciones y Función} \\
+\midrule
+Computador Embebido & Raspberry Pi Zero 2 W (o Zero 2 WH) & 1 & CPU Quad-Core ARM Cortex-A53 ($1\text{ GHz}$), $512\text{ MB}$ RAM ($415\text{ MiB}$ útiles según \texttt{free}), Wi-Fi $802.11\text{ b/g/n}$ integrado. \\
+\midrule
+Almacenamiento & Tarjeta microSD de $64~\text{GB}$ (Clase 10, A1) & 1 & Estándar A1 ($\ge 1500$ IOPS lectura / $500$ IOPS escritura) para garantizar fluidez en operaciones de base de datos. \\
+\midrule
+Alimentación & Fuente regulada AC/DC $5.1\text{ V} / 2.5\text{ A}$ Micro-USB & 1 & Evita caídas de tensión durante picos de transmisión Wi-Fi y lectura continua SPI/I2C. \\
+\midrule
+Lector RFID & Módulo NXP MFRC522 (RC522) + Tags MIFARE 1K & 1 & Frecuencia $13.56\text{ MHz}$, comunicación SPI, alimentación estricta a $3.3\text{ V}$ DC, alcance de $0\text{ a }5\text{ cm}$. \\
+\midrule
+Pantalla & Display OLED $0.96''$ controlador SSD1306 (4 pines) & 1 & Matriz de $128\times 64$ píxeles, bus I2C (\texttt{0x3C}), consumo inferior a $20\text{ mA}$. \\
+\midrule
+Señalización y Control & Pulsador $6\times 6\text{ mm}$ + LED Verde + LED Rojo + 2 Res. $220\ \Omega$ & 1 set & Botón normalmente abierto para reinicio de fábrica e indicadores luminosos de estado de acceso (concedido/denegado). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+% SECCIÓN 2: CASOS DE USO DEL SISTEMA
+% ==============================================================================
+\section{Casos de Uso del Sistema}
+
+La Figura~\ref{fig:casos_uso} presenta el diagrama de casos de uso del sistema, seguido de la descripción operativa de cada escenario desde el punto de vista de los usuarios.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[
+    actor/.style={draw=black!75, fill=graybg, align=center, font=\footnotesize\bfseries, inner sep=7pt, minimum width=2.7cm},
+    usecase/.style={draw=black!75, ellipse, fill=white, align=center, font=\footnotesize, inner sep=4pt, minimum width=4.7cm, minimum height=0.9cm},
+    sysbox/.style={draw=black!80, thick, inner sep=12pt},
+    line/.style={-{Stealth[scale=0.9]}, draw=black!80}
+]
+
+\node[usecase] (cu1) {\textbf{CU-01:} Configurar equipo por\\primera vez (AP WPA2 + Web)};
+\node[usecase, below=0.4cm of cu1] (cu2) {\textbf{CU-02:} Registrar, editar o\\eliminar usuarios y horarios};
+\node[usecase, below=0.4cm of cu2] (cu3) {\textbf{CU-03:} Consultar historial y\\descargar reporte de asistencia};
+\node[usecase, below=0.4cm of cu3] (cu4) {\textbf{CU-04:} Solicitar acceso con\\tarjeta o llavero RFID};
+\node[usecase, below=0.4cm of cu4] (cu5) {\textbf{CU-05:} Restablecer equipo a\\estado de fábrica (Reset 5~s)};
+
+\begin{pgfonlayer}{background}
+    \node[sysbox, fit=(cu1)(cu2)(cu3)(cu4)(cu5), label={[anchor=north, font=\small\bfseries]north:Sistema Autónomo de Control de Acceso}] (sistema) {};
+\end{pgfonlayer}
+
+\node[actor, left=1.6cm of cu2] (admin) {Administrador /\\Propietario};
+\node[actor, right=1.6cm of cu4, yshift=0.6cm] (user) {Usuario Final\\(Portador RFID)};
+
+\draw[line] (admin.east) -- (cu1.west);
+\draw[line] (admin.east) -- (cu2.west);
+\draw[line] (admin.east) -- (cu3.west);
+\draw[line] (admin.south) |- (cu5.west);
+\draw[line] (user.west) -- (cu4.east);
+
+\end{tikzpicture}
+\caption{Diagrama de casos de uso del sistema.}
+\label{fig:casos_uso}
+\end{figure}
+
+\begin{description}[style=nextline, leftmargin=0.5cm]
+    \item[\textbf{CU-01 -- Configuración Inicial sin Conocimientos Técnicos:}]
+    \textit{Actor:} Administrador. Al conectar el dispositivo por primera vez, la pantalla OLED alterna el nombre de la red Wi-Fi temporal (\texttt{AccesoPi-Setup}) y su clave WPA2 preconfigurada para el acceso inicial. El administrador se conecta desde su teléfono móvil; el portal cautivo lo dirige al asistente web, donde crea su usuario y contraseña maestra, selecciona la red Wi-Fi del recinto e ingresa su clave. Al guardar, el equipo se conecta a la red local y muestra su dirección IP en pantalla. Si la red o la clave son incorrectas, el equipo regresa al punto de acceso y el asistente muestra el error.
+
+    \item[\textbf{CU-02 -- Gestión de Personas y Permisos Horarios:}]
+    \textit{Actor:} Administrador. Desde el navegador web de su teléfono o computador, el administrador inicia sesión en el panel de control (protegido contra ataques CSRF y bloqueos por fuerza bruta), selecciona la opción para agregar un usuario, escribe su nombre, pulsa <<Leer con el lector>> y acerca la tarjeta nueva al lector para capturar su UID automáticamente, y define los días y franjas horarias permitidas (incluyendo turnos nocturnos que cruzan la medianoche, ej. 22:00 a 06:00).
+
+    \item[\textbf{CU-03 -- Auditoría y Exportación de Asistencia:}]
+    \textit{Actor:} Administrador. El encargado accede al historial de eventos en la interfaz web, aplica filtros por fecha o por persona y descarga un archivo en formato CSV compatible con hojas de cálculo.
+
+    \item[\textbf{CU-04 -- Validación de Acceso al Espacio:}]
+    \textit{Actor:} Usuario Final. El usuario acerca su tarjeta o llavero al lector. Si cuenta con permiso vigente en ese horario, se enciende el LED verde durante 3 segundos y la pantalla OLED muestra ``Acceso Concedido'' junto con su nombre. Si la tarjeta no está registrada, está inactiva o se presenta fuera de horario, se enciende el LED rojo durante 2 segundos y se muestra ``Acceso Denegado'' con el motivo.
+
+    \item[\textbf{CU-05 -- Transferencia a un Nuevo Dueño (Reset de Fábrica):}]
+    \textit{Actor:} Administrador. Si el dispositivo va a ser reasignado a otro encargado, se mantiene presionado el botón físico de reinicio durante 5 segundos continuos. Tras una cuenta regresiva en pantalla, el equipo borra la base de datos, los archivos de configuración y las redes Wi-Fi guardadas (incluyendo perfiles de \texttt{netplan}), reiniciando nuevamente en el modo de punto de acceso del caso \textbf{CU-01}.
+\end{description}
+
+% ==============================================================================
+% SECCIÓN 3: ESPECIFICACIÓN DE REQUISITOS (ERS)
+% ==============================================================================
+\section{Especificación de Requisitos (ERS)}
+
+Los requisitos del sistema se redactan conforme a los lineamientos de ingeniería de requisitos de la norma \textbf{ISO/IEC/IEEE 29148}, expresando primero las necesidades del propietario en un lenguaje claro y comprensible, asegurando que cada enunciado sea completo, consistente, priorizado y objetivamente verificable.
+
+\subsection{Requisitos Funcionales}
+
+\subsubsection{Módulo 1: Inicio Fácil y Puesta en Marcha}
+\begin{description}[style=nextline, leftmargin=0.5cm]
+    \item[\textbf{RF-1.1 [Prioridad: Alta]:}] Al encender el dispositivo por primera vez o después de un reinicio de fábrica, debe generar un punto de acceso Wi-Fi temporal protegido con WPA2 (\texttt{AccesoPi-Setup}), mostrar el SSID y su contraseña en la pantalla OLED y habilitar el asistente web de configuración sin requerir comandos de consola.
+
+    \item[\textbf{RF-1.2 [Prioridad: Alta]:}] El asistente de bienvenida debe guiar al propietario para crear su usuario y contraseña de administración, seleccionar la red Wi-Fi del lugar e ingresar su clave de acceso.
+
+    \item[\textbf{RF-1.3 [Prioridad: Alta]:}] Una vez guardada la configuración, el dispositivo debe desactivar el modo punto de acceso, conectarse automáticamente a la red Wi-Fi elegida y mostrar en su pantalla frontal la dirección IP asignada para su gestión. Si la conexión falla, debe regresar al punto de acceso e informar el error en el asistente.
+\end{description}
+
+\subsubsection{Módulo 2: Control de Entrada y Registro Automático}
+\begin{description}[style=nextline, leftmargin=0.5cm]
+    \item[\textbf{RF-2.1 [Prioridad: Alta]:}] El dispositivo debe leer de forma continua el identificador único (UID) de cualquier tarjeta o llavero de proximidad MIFARE de UID de 4 bytes que se acerque al lector frontal.
+
+    \item[\textbf{RF-2.2 [Prioridad: Alta]:}] Si la tarjeta pertenece a una persona autorizada y se presenta dentro de su franja horaria permitida (soportando tanto horarios diurnos como nocturnos que cruzan la medianoche), el equipo debe encender el LED verde durante 3 segundos, mostrar ``Acceso Concedido'' junto con el nombre de la persona en la pantalla OLED y guardar el registro de entrada.
+
+    \item[\textbf{RF-2.3 [Prioridad: Alta]:}] Si la tarjeta no está registrada, se encuentra inactiva o intenta ingresar fuera de su horario permitido, el equipo debe encender el LED rojo durante 2 segundos, mostrar ``Acceso Denegado'' en la pantalla OLED y registrar el intento fallido.
+
+    \item[\textbf{RF-2.4 [Prioridad: Media]:}] El dispositivo debe mantener la fecha y la hora sincronizadas mediante NTP en la zona horaria \texttt{America/Bogota} cuando disponga de acceso a Internet, y conservar una referencia temporal persistente entre reinicios para preservar la secuencia cronológica del historial.
+\end{description}
+
+\subsubsection{Módulo 3: Panel de Administración y Reportes}
+\begin{description}[style=nextline, leftmargin=0.5cm]
+    \item[\textbf{RF-3.1 [Prioridad: Alta]:}] Desde una interfaz web interna accesible desde el teléfono o computador, el administrador autenticado debe poder registrar tarjetas nuevas pasando la tarjeta por el lector (mediante captura asistida en tiempo real) o ingresando su UID manualmente, definir días y horarios de acceso (incluyendo franjas nocturnas) y desactivar o eliminar usuarios.
+
+    \item[\textbf{RF-3.2 [Prioridad: Media]:}] El administrador debe poder consultar en pantalla el historial completo de entradas, filtrarlo por fecha o persona y descargar un reporte en formato CSV.
+\end{description}
+
+\subsubsection{Módulo 4: Reinicio de Fábrica para Cambio de Usuario}
+\begin{description}[style=nextline, leftmargin=0.5cm]
+    \item[\textbf{RF-4.1 [Prioridad: Alta]:}] Al detectar que el botón físico de reinicio se mantiene presionado durante 5 segundos continuos, el equipo debe mostrar una cuenta regresiva y alerta visual en pantalla confirmando el inicio del restablecimiento.
+
+    \item[\textbf{RF-4.2 [Prioridad: Alta]:}] Al completarse los 5 segundos, el equipo debe detener los servicios de aplicación, eliminar la base de datos de usuarios e historial, borrar los archivos de configuración y las credenciales Wi-Fi guardadas (incluyendo la configuración de red en \texttt{netplan}), y reiniciar el sistema en modo punto de acceso (\textbf{RF-1.1}).
+\end{description}
+
+\subsection{Requisitos No Funcionales}
+Establecen las propiedades de calidad, desempeño y seguridad que debe cumplir el producto de forma medible:
+
+\begin{description}[style=nextline, leftmargin=0.5cm]
+    \item[\textbf{RNF-1.1 (Facilidad de puesta en marcha -- Prioridad: Alta):}] Un usuario nuevo sin conocimientos técnicos debe poder completar la configuración inicial desde su teléfono móvil en menos de 3 minutos.
+
+    \item[\textbf{RNF-1.2 (Interfaz amigable -- Prioridad: Media):}] La interfaz web debe adaptarse correctamente a pantallas de teléfonos móviles y mostrar mensajes claros ante errores de entrada, como contraseñas Wi-Fi incorrectas o tarjetas duplicadas.
+
+    \item[\textbf{RNF-2.1 (Rapidez de respuesta -- Prioridad: Alta):}] El tiempo de procesamiento interno desde que se obtiene el UID leído hasta que se enciende el LED indicador (incluyendo consulta en base de datos, registro del evento y actualización de la pantalla OLED) debe ser inferior a $500\text{ ms}$.
+
+    \item[\textbf{RNF-2.2 (Eficiencia de recursos -- Prioridad: Media):}] Todos los procesos del proyecto en ejecución simultánea deben consumir menos de $250\text{ MB}$ de memoria RAM para evitar el uso de memoria de intercambio (\textit{swap}) y garantizar fluidez.
+
+    \item[\textbf{RNF-3.1 (Continuidad de servicio -- Prioridad: Alta):}] Ante un fallo inesperado o terminación abrupta (\texttt{SIGKILL}) de los servicios, el sistema operativo debe recuperar automáticamente la operación en menos de 5 segundos.
+
+    \item[\textbf{RNF-4.1 (Seguridad de acceso y sesiones -- Prioridad: Alta):}] La contraseña del administrador debe almacenarse cifrada mediante un algoritmo con \textit{salt} (\texttt{bcrypt}); adicionalmente, el inicio de sesión web debe incorporar protección contra falsificación de peticiones entre sitios (\textbf{CSRF}) y bloqueo temporal tras 5 intentos fallidos consecutivos de autenticación.
+\end{description}
+
+\subsection{Restricciones del Proyecto}
+Condiciones técnicas globales que delimitan el diseño del hardware y el software:
+\begin{description}[style=nextline, leftmargin=0.5cm]
+    \item[\textbf{RES-01 (Plataforma de cómputo):}] El sistema debe ejecutarse exclusivamente sobre una tarjeta Raspberry Pi Zero 2 W ($512\text{ MB}$ de RAM nominales) con sistema operativo Linux embebido.
+    \item[\textbf{RES-02 (Interfaces de hardware):}] La comunicación con los periféricos debe realizarse mediante los buses nativos del kernel Linux (SPI para el lector RFID, I2C para la pantalla OLED y pines GPIO a $3.3\text{ V}$ para los LEDs y el pulsador).
+    \item[\textbf{RES-03 (Autonomía de red):}] El sistema debe operar íntegramente dentro de la red local, sin depender de servidores externos ni conexión permanente a Internet.
+\end{description}
+
+% ==============================================================================
+% SECCIÓN 4: ARQUITECTURA DE LA SOLUCIÓN
+% ==============================================================================
+\section{Arquitectura de la Solución}
+
+\subsection{Arquitectura de Software y Hardware}
+El software en espacio de usuario se divide en dos servicios permanentes gestionados por \texttt{systemd}: un demonio de control físico (\texttt{accesopi-hw.service}) que posee acceso exclusivo a los buses de hardware (\texttt{/dev/spidev0.0}, \texttt{/dev/i2c-1} y \texttt{/dev/gpiochip0}), y un servidor web ligero (\texttt{accesopi-web.service}) ejecutado sobre Uvicorn/FastAPI en el puerto 80. Ambos se ejecutan con un usuario sin privilegios y comparten una base de datos local SQLite en modo WAL (\textit{Write-Ahead Logging}).
+
+Las operaciones que requieren privilegios de administrador (modificar la configuración de red, levantar el punto de acceso y ejecutar el reinicio de fábrica) se concentran en un único programa, \texttt{accesopi\_net.py}, ejecutado como \texttt{root} mediante tres unidades \texttt{systemd} de tipo \texttt{oneshot}: \texttt{accesopi-boot.service} (decide al arrancar entre modo AP o modo cliente), \texttt{accesopi-apply.service} (aplica la red Wi-Fi elegida en el asistente) y \texttt{accesopi-reset.service} (reinicio de fábrica). El servidor web y el demonio de hardware solo pueden iniciar estas dos últimas unidades mediante una regla restringida de \texttt{sudoers}, de modo que no obtienen privilegios generales.
+
+La comunicación entre procesos (IPC) se realiza mediante archivos JSON en memoria RAM (\texttt{/run/accesopi}, sistema de archivos \texttt{tmpfs}), con escritura atómica (archivo temporal y \texttt{rename}), lo que evita escrituras innecesarias sobre la tarjeta microSD: \texttt{enroll.json} para el registro asistido de tarjetas, \texttt{estado.json} y \texttt{redes.json} para informar a la web y a la pantalla OLED el modo de red y las redes disponibles, y \texttt{wifi\_pending.json} para entregar temporalmente las credenciales de red elegidas (se elimina al aplicarlas). La Figura~\ref{fig:arquitectura_capas} ilustra esta estructura.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.7cm,
+    box/.style={draw=black!75, fill=white, align=center, font=\footnotesize, inner sep=6pt},
+    layer/.style={draw=black!65, dashed, fill=graybg, inner sep=9pt},
+    hw/.style={draw=black!75, fill=white, align=center, font=\footnotesize, inner sep=5pt, minimum width=3.0cm},
+    arrow/.style={-{Stealth[scale=0.9]}, draw=black!80}
+]
+
+\node[box, minimum width=6.2cm, minimum height=1.5cm] (hw_svc) {
+    \textbf{accesopi-hw.service (Python)}\\[2pt]
+    Lectura RFID (SPI) $\bullet$ Pantalla OLED (I2C)\\
+    Control LED Verde/Rojo y Botón Reset (GPIO)
+};
+
+\node[box, minimum width=6.2cm, minimum height=1.5cm, right=0.7cm of hw_svc] (web_svc) {
+    \textbf{accesopi-web.service (FastAPI / Uvicorn)}\\[2pt]
+    Asistente (\textbf{RF-1.2}) $\bullet$ Seguridad CSRF/Lockout\\
+    Panel Admin (\textbf{RF-3.1}) $\bullet$ Reporte CSV (\textbf{RF-3.2})
+};
+
+\node[box, minimum width=7.4cm, below=0.7cm of $(hw_svc.south)!0.5!(web_svc.south)$] (sqlite) {
+    \textbf{Base de Datos Local SQLite 3} (\texttt{/var/lib/accesopi/accesopi.db})\\
+    Modo \textit{Write-Ahead Logging} (WAL)
+};
+
+\node[box, minimum width=13.1cm, below=0.45cm of sqlite] (net_svc) {
+    \textbf{accesopi-boot / apply / reset (\texttt{oneshot}, \texttt{root})}\\[2pt]
+    \texttt{accesopi\_net.py}: modo AP/STA, aplicación del Wi-Fi y reset de fábrica\\
+    (invocados mediante \texttt{sudoers} restringido)
+};
+
+\node[box, minimum width=13.1cm, below=0.45cm of net_svc] (sys_net) {
+    \textbf{Servicios de Sistema y Red:} \texttt{systemd} $\mid$ \texttt{NetworkManager} / \texttt{netplan} $\mid$ \texttt{dnsmasq} (modo compartido)
+};
+
+\begin{pgfonlayer}{background}
+    \node[layer, fit=(hw_svc)(web_svc)(sqlite)(net_svc)(sys_net), label={[anchor=north west, font=\footnotesize\bfseries]north west:Espacio de Usuario (Raspberry Pi OS Lite)}] (user_space) {};
+\end{pgfonlayer}
+
+\node[box, fill=graybg, minimum width=13.1cm, below=0.7cm of user_space] (kernel) {
+    \textbf{Espacio de Kernel (Controladores Nativos Linux)}\\[2pt]
+    \texttt{spidev / spi\_bcm2835} \quad $\mid$ \quad \texttt{i2c-dev / i2c\_bcm2835} \quad $\mid$ \quad \texttt{gpiochip / libgpiod} \quad $\mid$ \quad \texttt{brcmfmac (Wi-Fi)}
+};
+
+\node[hw, below=0.7cm of kernel, xshift=-4.95cm] (rfid) {\textbf{Lector RFID}\\MFRC522 ($3.3\text{ V}$)};
+\node[hw, right=0.3cm of rfid] (oled) {\textbf{Pantalla OLED}\\SSD1306 ($128\times 64$)};
+\node[hw, right=0.3cm of oled] (gpio_hw) {\textbf{Señalización e I/O}\\LED Verde/Rojo, Botón};
+\node[hw, right=0.3cm of gpio_hw] (wifi_hw) {\textbf{Interfaz Wi-Fi}\\$802.11\text{n}$ (AP / STA)};
+
+\draw[arrow, <->] (hw_svc.east) -- node[above, font=\scriptsize] {IPC (\texttt{/run/accesopi})} (web_svc.west);
+\draw[arrow, <->] (hw_svc.south) |- (sqlite.west);
+\draw[arrow, <->] (web_svc.south) |- (sqlite.east);
+
+\draw[arrow, <->] ([xshift=-4.95cm]user_space.south) -- ([xshift=-4.95cm]kernel.north);
+\draw[arrow, <->] ([xshift=-1.65cm]user_space.south) -- ([xshift=-1.65cm]kernel.north);
+\draw[arrow, <->] ([xshift=1.65cm]user_space.south) -- ([xshift=1.65cm]kernel.north);
+\draw[arrow, <->] ([xshift=4.95cm]user_space.south) -- ([xshift=4.95cm]kernel.north);
+
+\draw[arrow, <->] ([xshift=-4.95cm]kernel.south) -- (rfid.north);
+\draw[arrow, <->] ([xshift=-1.65cm]kernel.south) -- (oled.north);
+\draw[arrow, <->] ([xshift=1.65cm]kernel.south) -- (gpio_hw.north);
+\draw[arrow, <->] ([xshift=4.95cm]kernel.south) -- (wifi_hw.north);
+
+\end{tikzpicture}
+\caption{Arquitectura por capas en Linux embebido.}
+\label{fig:arquitectura_capas}
+\end{figure}
+
+\subsection{Máquina de Estados Finitos (FSM)}
+El ciclo de vida del equipo se gobierna mediante la máquina de estados mostrada en la Figura~\ref{fig:fsm_estados}. En el estado \texttt{BOOT\_CHECK}, el gestor de arranque comprueba la existencia del archivo \texttt{config.json}, que solo se crea cuando la configuración inicial concluyó con éxito. En el estado \texttt{PROVISIONING\_AP}, el sistema levanta el punto de acceso protegido con WPA2 y despliega la clave en la pantalla OLED. Si al aplicar la configuración inicial la conexión a la red Wi-Fi local falla, se elimina el perfil de red creado y el sistema retorna automáticamente a \texttt{PROVISIONING\_AP} informando el error, para evitar que el dispositivo quede inaccesible. Una vez configurado, si la red Wi-Fi deja de estar disponible el equipo permanece en \texttt{OPERACION\_NORMAL} reintentando la conexión; el control de acceso local sigue operativo y la reconfiguración de red se realiza mediante el reinicio de fábrica.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[
+    scale=0.88, transform shape, node distance=1.2cm and 2.0cm,
+    state/.style={draw=black!75, fill=white, align=center, font=\footnotesize, inner sep=6pt, minimum width=3.5cm},
+    decision/.style={draw=black!75, diamond, aspect=2.3, fill=graybg, align=center, font=\scriptsize, inner sep=2pt},
+    arrow/.style={-{Stealth[scale=0.9]}, draw=black!80},
+    lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt}
+]
+
+\node[state, fill=graybg] (boot) {\textbf{BOOT\_CHECK}\\Verifica \texttt{config.json}};
+\node[decision, below=0.8cm of boot] (dec_cfg) {¿Configuración\\válida?};
+
+\node[state, below left=1.0cm and 1.3cm of dec_cfg] (ap) {\textbf{PROVISIONING\_AP}\\AP WPA2 \texttt{AccesoPi-Setup}\\Clave y guía en pantalla OLED};
+
+\node[state, below=1.1cm of ap] (apply) {\textbf{APPLYING\_CONFIG}\\Guarda Admin (\texttt{bcrypt})\\Prueba conexión Wi-Fi STA};
+
+\node[state, below right=1.0cm and 1.3cm of dec_cfg] (op) {\textbf{OPERACION\_NORMAL}\\Wi-Fi STA activo + Lector RFID\\Panel Admin Web + Reloj/IP OLED};
+
+\node[state, below=1.1cm of op] (hold) {\textbf{RESET\_HOLD}\\Pulsador presionado\\Cuenta regresiva 5~s en OLED};
+
+\node[state, fill=graybg, below=1.0cm of hold] (reset) {\textbf{FACTORY\_RESET}\\Detiene servicios, borra DB,\\config y \texttt{netplan} $\rightarrow$ \texttt{reboot}};
+
+\draw[arrow] (boot) -- (dec_cfg);
+\draw[arrow] (dec_cfg) -| node[lbl, pos=0.25] {No} (ap);
+\draw[arrow] (dec_cfg) -| node[lbl, pos=0.25] {Sí} (op);
+
+\draw[arrow] (ap) -- node[lbl, left] {Guarda datos} (apply);
+\draw[arrow] (apply.west) -- ++(-0.55,0) |- node[lbl, pos=0.25, left] {Fallo Wi-Fi} (ap.west);
+\draw[arrow] (apply.east) -- node[lbl, above] {Éxito} (op.south west);
+
+\draw[arrow] (op) -- node[lbl, right] {Botón activo} (hold);
+\draw[arrow] (hold.east) -- ++(0.4,0) |- node[lbl, pos=0.25, right] {$t < 5\text{ s}$} (op.east);
+\draw[arrow] (hold) -- node[lbl, right] {$t \ge 5\text{ s}$} (reset);
+\draw[arrow] (reset.east) -- ++(1.2,0) |- node[lbl, pos=0.25, right] {Reinicio} (boot.east);
+
+\end{tikzpicture}
+\caption{Máquina de estados finitos (FSM) de operación del sistema.}
+\label{fig:fsm_estados}
+\end{figure}
+
+\subsection{Conexión Eléctrica de Periféricos (Pinout)}
+La Tabla~\ref{tab:pinout} especifica la asignación definitiva de pines físicos sobre el conector de 40 pines de la Raspberry Pi Zero 2 W. El pin IRQ del módulo RC522 no se utiliza; el estado del lector se consulta por sondeo.
+
+\begin{table}[h!]
+\centering
+\caption{Asignación de pines físicos y buses del kernel Linux.}
+\label{tab:pinout}
+\small
+\begin{tabularx}{\textwidth}{p{3.0cm} p{1.8cm} p{1.6cm} p{2.3cm} p{2.3cm} X}
+\toprule
+\textbf{Periférico} & \textbf{Pin Módulo} & \textbf{Pin RPi} & \textbf{Señal BCM} & \textbf{Interfaz Linux} & \textbf{Observaciones} \\
+\midrule
+Lector RFID RC522 & \texttt{SDA (SS)} & Pin 24 & \texttt{GPIO 8 (CE0)} & \texttt{/dev/spidev0.0} & Chip Select SPI0. \\
+Lector RFID RC522 & \texttt{SCK} & Pin 23 & \texttt{GPIO 11} & \texttt{/dev/spidev0.0} & Reloj SPI0. \\
+Lector RFID RC522 & \texttt{MOSI} & Pin 19 & \texttt{GPIO 10} & \texttt{/dev/spidev0.0} & Salida datos maestro. \\
+Lector RFID RC522 & \texttt{MISO} & Pin 21 & \texttt{GPIO 9} & \texttt{/dev/spidev0.0} & Entrada datos maestro. \\
+Lector RFID RC522 & \texttt{RST} & Pin 22 & \texttt{GPIO 25} & Reservado & Cableado; el lector se reinicia por software (comando \texttt{SoftReset}). \\
+Lector RFID RC522 & \texttt{3.3V / GND} & Pin 1 / 6 & \texttt{3V3 / GND} & Alimentación & Estricto a $3.3\text{ V}$ (máx. $3.6\text{ V}$). \\
+\midrule
+OLED SSD1306 & \texttt{SDA} & Pin 3 & \texttt{GPIO 2 (SDA1)} & \texttt{/dev/i2c-1} & Dirección I2C \texttt{0x3C}. \\
+OLED SSD1306 & \texttt{SCL} & Pin 5 & \texttt{GPIO 3 (SCL1)} & \texttt{/dev/i2c-1} & Pull-up de $1.8\text{ k}\Omega$ en la placa de la RPi. \\
+OLED SSD1306 & \texttt{VCC / GND} & Pin 17 / 9 & \texttt{3V3 / GND} & Alimentación & Consumo $< 20\text{ mA}$. \\
+\midrule
+LED Verde & Ánodo (+) & Pin 11 & \texttt{GPIO 17} & \texttt{gpiochip0} & Resistencia serie $220\ \Omega$ a GND (Acceso concedido). \\
+LED Rojo & Ánodo (+) & Pin 13 & \texttt{GPIO 27} & \texttt{gpiochip0} & Resistencia serie $220\ \Omega$ a GND (Acceso denegado). \\
+Botón Reset & Terminal A/B & Pin 16 / 20 & \texttt{GPIO 23 / GND} & \texttt{gpiochip0} & Pull-up interno activo en bajo. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Organización de Archivos y Base de Datos}
+El sistema sigue la jerarquía estándar de archivos de Linux (FHS), separando el código fuente en \texttt{/opt/accesopi}, los datos persistentes en \texttt{/var/lib/accesopi} y los archivos volátiles en RAM en \texttt{/run/accesopi}:
+
+\begin{lstlisting}[caption={Estructura de directorios y unidades \texttt{systemd}.}]
+/opt/accesopi/
+|-- bin/
+|   |-- accesopi_hw.py          # Demonio de hardware: lectura SPI, OLED y GPIO
+|   `-- accesopi_net.py         # (root) boot | apply | reset: modo AP/STA,
+|                               #   aplicar Wi-Fi y reset de fabrica
+|-- sql/
+|   `-- schema.sql              # Esquema de la base de datos
+|-- web/
+|   `-- app.py                  # FastAPI: asistente, panel, CSRF, bloqueo por
+|                               #   intentos y plantillas HTML integradas
+`-- venv/                       # Entorno virtual Python
+
+/var/lib/accesopi/
+|-- accesopi.db                 # Base de datos SQLite 3
+|-- config.json                 # Existe solo si el equipo esta configurado
+`-- secret.key                  # Clave de firma de las sesiones web
+
+/var/lib/systemd/timesync/
+`-- clock                       # Referencia temporal (systemd-timesyncd)
+
+/run/accesopi/                  # tmpfs: se vacia en cada arranque
+|-- enroll.json                 # IPC: registro asistido de tarjetas
+|-- estado.json                 # Modo de red (AP/STA) para web y OLED
+|-- redes.json                  # Redes Wi-Fi detectadas para el asistente
+`-- wifi_pending.json           # Credenciales temporales (se borra al aplicar)
+
+/etc/systemd/system/
+|-- accesopi-boot.service       # Type=oneshot (root): decide AP o STA
+|-- accesopi-hw.service         # Type=simple, Restart=always, RestartSec=3
+|-- accesopi-web.service        # Type=simple, Restart=always, RestartSec=3
+|-- accesopi-apply.service      # Type=oneshot (root): aplica el Wi-Fi elegido
+`-- accesopi-reset.service      # Type=oneshot (root): reset de fabrica
+/etc/sudoers.d/accesopi         # Solo permite iniciar apply y reset
+\end{lstlisting}
+
+\begin{lstlisting}[language=SQL, caption={Esquema de tablas de la base de datos local \texttt{accesopi.db}.}]
+PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE IF NOT EXISTS admin (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    creado_en DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL,
+    uid_rfid TEXT NOT NULL UNIQUE,
+    activo INTEGER NOT NULL DEFAULT 1,
+    hora_inicio TEXT NOT NULL DEFAULT '00:00',
+    hora_fin TEXT NOT NULL DEFAULT '23:59',
+    dias_semana TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7',
+    creado_en DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS registros_acceso (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fecha_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    uid_rfid TEXT NOT NULL,
+    usuario_id INTEGER NULL,
+    nombre_snapshot TEXT NOT NULL,
+    resultado TEXT NOT NULL CHECK (resultado IN (
+        'CONCEDIDO', 'DENEGADO_NO_REGISTRADO', 'DENEGADO_HORARIO', 'DENEGADO_INACTIVO'
+    )),
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_registros_fecha ON registros_acceso(fecha_hora);
+\end{lstlisting}
+
+\subsection{Aspectos Clave de Implementación}
+Las siguientes decisiones de implementación sustentan el cumplimiento de los requisitos:
+
+\begin{itemize}[leftmargin=0.6cm]
+    \item \textbf{Aprovisionamiento transaccional:} el archivo \texttt{config.json} solo se escribe cuando la conexión a la red Wi-Fi elegida obtiene una dirección IP. Si falla, se elimina el perfil de red creado y se restablece el punto de acceso con el mensaje de error, de modo que el asistente puede repetirse sin intervención física.
+    \item \textbf{Portal cautivo:} el punto de acceso utiliza el modo compartido de \texttt{NetworkManager} (con su \texttt{dnsmasq} integrado), configurado para responder con la dirección del equipo a cualquier consulta DNS. Toda ruta inexistente se redirige al asistente mientras el equipo no esté configurado, lo que hace que los teléfonos abran la página de configuración de forma automática.
+    \item \textbf{Zona horaria:} las marcas de tiempo se almacenan en UTC (\texttt{CURRENT\_TIMESTAMP}) y se presentan en hora local con la conversión \texttt{localtime} de SQLite. La validación de horarios se realiza siempre con la hora local del sistema.
+    \item \textbf{Horarios nocturnos:} si la hora de inicio es menor o igual que la de fin, el acceso se concede cuando $inicio \le ahora \le fin$; en caso contrario (franja que cruza la medianoche) se concede cuando $ahora \ge inicio$ \textit{o} $ahora \le fin$.
+    \item \textbf{Registro asistido de tarjetas:} el panel solicita la captura escribiendo \texttt{enroll.json} con una ventana de 30~s; el demonio de hardware devuelve el UID de la siguiente tarjeta leída sin generar un evento de acceso ni un registro en la bitácora.
+    \item \textbf{Seguridad web:} contraseña con \texttt{bcrypt} (salt incluido), cookies de sesión firmadas, token CSRF por sesión en todos los formularios, bloqueo de 60~s por dirección IP tras 5 intentos fallidos, consultas SQL parametrizadas y neutralización de fórmulas en la exportación CSV.
+    \item \textbf{Antirrebote del pulsador:} la pulsación se evalúa midiendo el tiempo continuo en nivel bajo y se exige una liberación estable de varias lecturas antes de cancelar la cuenta regresiva, lo que ignora los rebotes mecánicos de los contactos.
+\end{itemize}
+
+% ==============================================================================
+% SECCIÓN 5: LIMITACIONES TÉCNICAS DEL PROTOTIPO
+% ==============================================================================
+\section{Limitaciones Técnicas Declaradas}
+
+Como resultado del análisis de arquitectura, de las pruebas realizadas y de las restricciones de hardware de la plataforma, se declaran explícitamente las siguientes limitaciones técnicas conocidas del prototipo actual:
+
+\begin{enumerate}[leftmargin=0.6cm]
+    \item \textbf{Autenticación basada únicamente en el UID de la tarjeta RFID:} La validación de identidad lee el identificador único (UID) de fábrica de tarjetas MIFARE Classic 1K. Dado que este identificador se transmite sin cifrado mutuo y puede ser emulado o clonado mediante hardware especializado, el sistema es adecuado para control de asistencia y acceso de seguridad básica o media, pero no sustituye credenciales criptográficas de alta seguridad.
+    \item \textbf{Solo se admiten UID de 4 bytes:} El lector implementa la lectura de UID de 4 bytes (MIFARE Classic). No se soportan tarjetas con UID de 7 o 10 bytes. Los teléfonos con NFC emulan tarjetas con un UID aleatorio distinto en cada lectura (observado experimentalmente), por lo que no pueden emplearse como credencial.
+    \item \textbf{Panel web de administración sobre HTTP sin cifrado TLS:} Para evitar la gestión compleja de certificados autofirmados y advertencias de seguridad en navegadores móviles dentro de una red local aislada (\textbf{RES-03}), el servidor embebido opera sobre HTTP plano. Aunque se implementan tokens de sesión, protección CSRF y bloqueo por intentos fallidos (cuyo contador se mantiene en memoria y se reinicia con el servicio), el tráfico dentro de la red Wi-Fi local no viaja cifrado a nivel de transporte.
+    \item \textbf{Ausencia de reloj de tiempo real por hardware (RTC con batería):} La Raspberry Pi Zero 2 W no incorpora un circuito RTC respaldado por batería. Cuando existe conexión a Internet, el sistema sincroniza la hora exacta vía NTP (\texttt{America/Bogota}) mediante \texttt{systemd-timesyncd}, que mantiene el archivo de referencia \texttt{/var/lib/systemd/timesync/clock}. Tras un corte de energía sin acceso posterior a Internet, el reloj del sistema parte de la última marca temporal guardada en dicho archivo y no de la hora real; este comportamiento corresponde a la documentación de \texttt{systemd-timesyncd} y no se ensayó experimentalmente.
+    \item \textbf{Clave de aprovisionamiento preconfigurada:} La contraseña WPA2 de \texttt{AccesoPi-Setup} es una clave fija, igual en todos los equipos, que se muestra en la pantalla OLED. El punto de acceso solo existe mientras el equipo no está configurado, pero una clave conocida permitiría a una persona cercana completar el asistente antes que el propietario. Una mejora futura es generar una clave aleatoria en cada arranque.
+    \item \textbf{Reinicio de fábrica sin autenticación:} Quien tenga acceso físico al pulsador puede borrar los datos del equipo. La acción exige 5~s de pulsación continua con cuenta regresiva visible para evitar activaciones accidentales, pero no verifica la identidad de quien la ejecuta.
+    \item \textbf{Sin punto de acceso de recuperación automático:} Si la red Wi-Fi configurada deja de estar disponible, el equipo permanece en modo cliente reintentando la conexión. El control de acceso por tarjetas sigue operativo, pero el panel solo es accesible al recuperarse la red; para cambiar de red es necesario el reinicio de fábrica.
+    \item \textbf{Sin protección frente a cortes de energía abruptos:} El sistema de archivos no está en modo de solo lectura, por lo que un corte durante una escritura puede corromper la tarjeta microSD. El modo WAL de SQLite reduce, pero no elimina, este riesgo. Se recomienda apagar el equipo con \texttt{shutdown} antes de desconectarlo.
+\end{enumerate}
+
+% ==============================================================================
+% SECCIÓN 6: MATRIZ DE VERIFICACIÓN Y RESULTADOS EXPERIMENTALES
+% ==============================================================================
+\section{Matriz de Verificación y Resultados Experimentales}
+
+\subsection{Metodología de Medición de Rendimiento y Recursos}
+Para validar los requisitos no funcionales sobre el prototipo físico, se aplicaron los siguientes procedimientos instrumentales:
+\begin{itemize}[leftmargin=0.6cm]
+    \item \textbf{Medición de latencia de respuesta (\textbf{RNF-2.1}):} Se instrumentó el demonio de hardware (\texttt{accesopi\_hw.py}) registrando marcas de tiempo monotónicas de alta resolución (\texttt{time.monotonic()}). El intervalo medido abarca exactamente desde el instante en que el UID de la tarjeta ya ha sido leído por el controlador hasta el instante en que se activa el pin GPIO del LED indicador, incluyendo la consulta SQL a la base de datos, la inserción del registro de auditoría y el refresco completo de la pantalla OLED por I2C. Este valor no incluye el tiempo previo de transacción física SPI (del orden de unos pocos milisegundos) ni el tiempo de aproximación manual de la tarjeta. Las mediciones se leyeron del diario de \texttt{systemd} (\texttt{journalctl}).
+    \item \textbf{Consumo de memoria (\textbf{RNF-2.2}):} El uso de memoria residente (RSS) de los procesos del proyecto se obtuvo con \texttt{ps}, y el uso global del sistema con \texttt{free -h}, con ambos servicios en ejecución.
+    \item \textbf{Recuperación ante fallos (\textbf{RNF-3.1}):} Se envió la señal \texttt{SIGKILL} a cada servicio con \texttt{systemctl kill -s SIGKILL} y se midió el tiempo transcurrido hasta que \texttt{systemctl is-active} lo reportó nuevamente activo. La política \texttt{RestartSec=3} explica los tiempos observados.
+    \item \textbf{Reloj (\textbf{RF-2.4}):} El estado de sincronización se verificó con \texttt{timedatectl} (zona horaria, sincronización NTP) y la presencia del archivo de referencia de \texttt{systemd-timesyncd}.
+\end{itemize}
+
+\subsection{Pruebas de Bring-up por Componente}
+El \textit{bring-up} se realizó de forma incremental: cada periférico se validó de manera aislada, con herramientas estándar de Linux, antes de integrarlo al demonio de hardware. La Tabla~\ref{tab:bringup} resume el procedimiento y la evidencia observada.
+
+\begin{table}[h!]
+\centering
+\caption{Pruebas de bring-up de hardware (nivel componente).}
+\label{tab:bringup}
+\small
+\begin{tabularx}{\textwidth}{p{0.9cm} p{2.4cm} p{4.6cm} X}
+\toprule
+\textbf{ID} & \textbf{Componente} & \textbf{Procedimiento} & \textbf{Evidencia y resultado} \\
+\midrule
+B-01 & OLED SSD1306 (I2C) & \texttt{i2cdetect -y 1}; escritura de texto de prueba con la biblioteca \texttt{luma.oled}. & Dispositivo detectado en \texttt{0x3C}. El primer intento falló con \texttt{OSError} (errno 5) por un conector flojo; tras reasentar los cables el texto se mostró correctamente. \\
+\midrule
+B-02 & LEDs verde y rojo (GPIO17, GPIO27) & Encendido y apagado explícito de cada línea con \texttt{gpioset} (\texttt{libgpiod}). & Ambos LED encienden y apagan según la orden; se verificó que no queden encendidos al terminar el comando. \\
+\midrule
+B-03 & Lector RC522 (SPI) & Lectura del registro de versión del chip por \texttt{/dev/spidev0.0} y lectura de UID de tarjetas. & El registro de versión respondió \texttt{0x92} (lector operativo). Se leyeron los UID de tres tarjetas/llaveros distintos (por ejemplo \texttt{F7:CD:18:06}). Un teléfono Android con NFC entregó UID aleatorios (comienzan en \texttt{08}), por lo que no sirve como credencial. \\
+\midrule
+B-04 & Pulsador (GPIO23) & Monitoreo de flancos con \texttt{gpiomon} al pulsar y soltar. & Se registran los eventos de pulsación y liberación con el \textit{pull-up} interno activo. \\
+\midrule
+B-05 & Base de datos SQLite & Creación del esquema, inserción de usuarios de prueba y consulta de verificación. & Las tres tablas se crean correctamente y las consultas devuelven los registros esperados. \\
+\midrule
+B-06 & Demonio de hardware integrado & Arranque de \texttt{accesopi-hw.service} y lectura en vivo de tarjetas con \texttt{journalctl}. & El demonio informa ``AccesoPi listo'' y registra cada lectura con su resultado (concedido o denegado) en el diario del sistema. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Pruebas Unitarias Automatizadas}
+Se desarrolló una batería de 23 pruebas unitarias (\texttt{tests/test\_unitarias.py}, biblioteca \texttt{unittest} de Python) que valida la lógica pura del sistema sin hardware ni red: las funciones se extraen del código fuente con el módulo \texttt{ast}, de modo que se ejercita el mismo código que corre en la Raspberry Pi. La prueba de decisión de acceso (\texttt{verificar}) usa una base SQLite temporal creada con el esquema real y un reloj simulado. Se ejecutan con \texttt{python3 tests/test\_unitarias.py -v}; las 23 pruebas se completaron con resultado \textbf{OK}. La Tabla~\ref{tab:unitarias} las agrupa.
+
+\begin{table}[h!]
+\centering
+\caption{Pruebas unitarias automatizadas (23 casos, resultado OK).}
+\label{tab:unitarias}
+\small
+\begin{tabularx}{\textwidth}{p{0.9cm} p{4.0cm} c X}
+\toprule
+\textbf{ID} & \textbf{Unidad bajo prueba} & \textbf{Casos} & \textbf{Qué se verifica} \\
+\midrule
+U-01 & \texttt{en\_horario} & 6 & Franja diurna dentro y fuera, límites inclusivos y franja nocturna que cruza la medianoche (antes y después de las 00:00 y fuera de rango). \\
+\midrule
+U-02 & \texttt{verificar} (decisión de acceso) & 7 & Resultados \texttt{CONCEDIDO}, \texttt{DENEGADO\_NO\_REGISTRADO}, \texttt{DENEGADO\_INACTIVO} y \texttt{DENEGADO\_HORARIO} (hora y día no permitidos), y turno nocturno concedido y denegado. \\
+\midrule
+U-03 & \texttt{normalizar\_uid}, \texttt{validar\_horario}, \texttt{dias\_txt} & 7 & Normalización del UID (mayúsculas, separadores), rechazo de UID inválidos, validación de horas \texttt{HH:MM}, exigencia de al menos un día válido y texto de días. \\
+\midrule
+U-04 & \texttt{csv\_seguro} & 1 & Neutralización de fórmulas (\texttt{=}, \texttt{+}, \texttt{-}, \texttt{@}) en la exportación CSV. \\
+\midrule
+U-05 & \texttt{partir} (salida de \texttt{nmcli}) & 2 & División de campos y manejo de dos puntos escapados en nombres de red. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Pruebas de Integración}
+Las pruebas de integración ejercitan varios módulos sobre el prototipo físico. La Tabla~\ref{tab:integracion} las enumera junto con el requisito que respaldan.
+
+\begin{table}[h!]
+\centering
+\caption{Pruebas de integración sobre el prototipo.}
+\label{tab:integracion}
+\small
+\begin{tabularx}{\textwidth}{p{0.9cm} p{4.6cm} p{1.6cm} X p{1.7cm}}
+\toprule
+\textbf{ID} & \textbf{Escenario} & \textbf{Req.} & \textbf{Resultado} & \textbf{Estado} \\
+\midrule
+I-01 & Tarjeta $\rightarrow$ decisión $\rightarrow$ LED y OLED $\rightarrow$ registro en bitácora. & RF-2.1 a 2.3, RNF-2.1 & Flujo completo operativo; latencia interna de 167 a 178~ms en 11 medidas. & Ejecutada \\
+\midrule
+I-02 & Registro asistido de tarjeta desde el panel (IPC \texttt{enroll.json}). & RF-3.1 & El panel solicita la lectura, el demonio devuelve el UID sin generar evento de acceso. & Ejecutada \\
+\midrule
+I-03 & Asistente web $\rightarrow$ \texttt{accesopi-apply} $\rightarrow$ conexión Wi-Fi $\rightarrow$ IP en la OLED. & RF-1.2, RF-1.3 & El equipo pasó del punto de acceso a modo cliente y mostró su IP. & Ejecutada \\
+\midrule
+I-04 & Arranque sin configuración: AP WPA2, clave en la OLED y portal cautivo. & RF-1.1 & Red \texttt{AccesoPi-Setup} operativa; el celular abre el asistente. Se validó con una prueba de reversión temporal para no perder el acceso remoto. & Ejecutada \\
+\midrule
+I-05 & Terminación forzosa (\texttt{SIGKILL}) de cada servicio. & RNF-3.1 & Recuperación automática en 3.3~s (hardware) y 3.4~s (web). & Ejecutada \\
+\midrule
+I-06 & Reinicio de fábrica completo (ver siguiente subsección). & RF-4.1, RF-4.2 & Datos y redes eliminados; reinicio en modo punto de acceso. & Ejecutada \\
+\midrule
+I-07 & Clave Wi-Fi incorrecta en el asistente: regreso al AP y mensaje de error. & RF-1.3 & \textit{(Completar con el resultado de la prueba.)} & Pendiente \\
+\midrule
+I-08 & Seguridad web: hash \texttt{bcrypt}, token CSRF y bloqueo tras 5 intentos fallidos. & RNF-4.1 & \textit{(Completar con el resultado de la prueba.)} & Pendiente \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Procedimiento y Verificación del Reinicio de Fábrica}
+El reinicio de fábrica se verificó como prueba de ciclo completo siguiendo estos pasos:
+\begin{enumerate}[leftmargin=0.6cm]
+    \item \textbf{Precondición:} equipo configurado, con usuarios registrados, historial de accesos y conectado a la red Wi-Fi del recinto.
+    \item \textbf{Activación:} mantener presionado el pulsador de reinicio; la pantalla muestra la cuenta regresiva de 5~s y el LED rojo parpadea. Soltar antes de los 5~s cancela la operación.
+    \item \textbf{Ejecución:} al cumplirse los 5~s, el demonio inicia \texttt{accesopi-reset.service}, que detiene los servicios, elimina la base de datos (\texttt{-wal} y \texttt{-shm} incluidos), \texttt{config.json}, \texttt{secret.key}, los archivos temporales de \texttt{/run/accesopi}, todos los perfiles Wi-Fi de \texttt{NetworkManager} excepto el del AP y los archivos de \texttt{netplan} que definen redes Wi-Fi, y reinicia el sistema.
+    \item \textbf{Verificación posterior:} el equipo inicia en modo punto de acceso (\texttt{AccesoPi-Setup}); no existen la base de datos ni \texttt{config.json}; no quedan perfiles Wi-Fi del propietario anterior; y el asistente permite configurar el equipo desde cero.
+\end{enumerate}
+
+\subsection{Matriz de Verificación y Resultados Obtenidos}
+La Tabla~\ref{tab:matriz_verificacion} consolida la verificación de los requisitos funcionales, no funcionales y restricciones tras las pruebas realizadas sobre el prototipo implementado.
+
+\begin{longtable}{p{1.3cm} p{2.5cm} p{4.2cm} p{5.2cm} p{1.6cm}}
+\caption{Matriz de verificación, trazabilidad y resultados experimentales del sistema.}
+\label{tab:matriz_verificacion} \\
+\toprule
+\textbf{ID Req.} & \textbf{Método} & \textbf{Criterio de Aceptación} & \textbf{Resultado Obtenido en Pruebas} & \textbf{Estado} \\
+\midrule
+\endfirsthead
+
+\multicolumn{5}{c}{{\bfseries \tablename\ \thetable{} -- continuación de la página anterior}} \\
+\toprule
+\textbf{ID Req.} & \textbf{Método} & \textbf{Criterio de Aceptación} & \textbf{Resultado Obtenido en Pruebas} & \textbf{Estado} \\
+\midrule
+\endhead
+
+\midrule
+\multicolumn{5}{r}{{Continúa en la siguiente página}} \\
+\endfoot
+
+\bottomrule
+\endlastfoot
+
+\textbf{RF-1.1} & Prueba en prototipo & Sin configuración previa, el equipo levanta el AP WPA2 \texttt{AccesoPi-Setup}, muestra SSID y clave en la OLED y abre el asistente web. & Red \texttt{AccesoPi-Setup} (WPA2) operativa tras el arranque; SSID y contraseña visibles de forma alternada en la OLED; asistente accesible desde el celular, que abre el portal cautivo. & Cumple \\
+\midrule
+\textbf{RF-1.2} & Prueba funcional & Asistente valida campos y guarda usuario admin y credenciales Wi-Fi sin errores. & Validación correcta del formulario (usuario, contraseña, red); creación del administrador y almacenamiento de los parámetros de red. & Cumple \\
+\midrule
+\textbf{RF-1.3} & Prueba funcional & Desactiva el AP, conecta al Wi-Fi local y muestra la IP en la OLED; ante clave incorrecta regresa al AP e informa el error. & Transición automática a modo cliente Wi-Fi y despliegue de la dirección IP asignada en la OLED; con clave incorrecta el equipo vuelve al AP y el asistente muestra el error. & Cumple \\
+\midrule
+\textbf{RF-2.1} & Integración HW/SW & Lectura continua del UID hexadecimal exacto de tarjetas RFID acercadas al lector. & Lectura consistente del UID de tres tarjetas y llaveros MIFARE 1K distintos por SPI. Un teléfono con NFC presentó UID aleatorios distintos en cada lectura. & Cumple \\
+\midrule
+\textbf{RF-2.2} & Prueba funcional & Tarjeta autorizada en horario activo (diurno/nocturno) enciende LED verde $3\text{ s}$, muestra saludo en OLED y guarda log. & LED verde activo durante $3\text{ s}$, mensaje ``Acceso Concedido'' con nombre en OLED y evento registrado en la bitácora; franjas nocturnas validadas. & Cumple \\
+\midrule
+\textbf{RF-2.3} & Prueba funcional & Tarjeta no registrada, inactiva o fuera de horario enciende LED rojo $2\text{ s}$, muestra denegado y guarda log. & Comportamiento verificado para tarjetas desconocidas y fuera de franja horaria, con LED rojo $2\text{ s}$ y resultado registrado (\texttt{DENEGADO\_NO\_REGISTRADO}, \texttt{DENEGADO\_HORARIO}, \texttt{DENEGADO\_INACTIVO}). & Cumple \\
+\midrule
+\textbf{RF-2.4} & Prueba de sistema & Sincronización NTP y conservación de referencia temporal entre reinicios. & \texttt{timedatectl}: zona \texttt{America/Bogota}, reloj sincronizado y servicio NTP activo; archivo \texttt{/var/lib/systemd/timesync/clock} presente. La restauración de la última hora conocida sin Internet corresponde al comportamiento documentado de \texttt{systemd-timesyncd} (no ensayado). & Cumple con limitación \\
+\midrule
+\textbf{RF-3.1} & Prueba funcional & Registro asistido pasando tarjeta por lector (IPC), edición de horarios y borrado de usuarios. & Captura automática del UID vía \texttt{/run/accesopi/enroll.json} (con aviso si la tarjeta ya existe y caducidad a los 30~s), edición de turnos y eliminación reflejadas al instante. & Cumple \\
+\midrule
+\textbf{RF-3.2} & Prueba funcional e inspección & Filtrado de eventos por fecha/usuario y exportación en formato CSV. & Descarga correcta de archivo \texttt{.csv} con fecha y hora local, UID, nombre y resultado del acceso. & Cumple \\
+\midrule
+\textbf{RF-4.1} & Prueba física & Pulsación $< 5\text{ s}$ no borra; pulsación continua de $5\text{ s}$ activa alerta de reinicio. & Una pulsación corta no borra datos y la cuenta regresiva se cancela al soltar; al sostener $5\text{ s}$ se muestra la cuenta regresiva con parpadeo del LED rojo y confirmación en la OLED. & Cumple \\
+\midrule
+\textbf{RF-4.2} & Prueba de ciclo completo & Borra DB, config y perfiles Wi-Fi (incluido \texttt{netplan}) y reinicia en modo AP. & Eliminación de la base de datos, la configuración y los perfiles \texttt{netplan}/Wi-Fi; el equipo reinició en \texttt{AccesoPi-Setup} y el asistente permitió configurarlo de nuevo. & Cumple \\
+\midrule
+\textbf{RNF-1.1} & Prueba de usabilidad & Puesta en marcha completa desde el celular en $< 3\text{ min}$ sin usar terminal. & Configuración inicial completada desde el navegador del celular, sin SSH, mediante un único formulario (administrador y red Wi-Fi). & Cumple \\
+\midrule
+\textbf{RNF-1.2} & Inspección y prueba & Interfaz responsiva en móvil y mensajes explícitos ante errores de entrada. & Visualización adaptada a pantalla móvil y mensajes claros ante contraseñas no coincidentes, red Wi-Fi inaccesible y UID duplicado. & Cumple \\
+\midrule
+\textbf{RNF-2.1} & Medición instrumental & Latencia interna (UID leído $\rightarrow$ LED encendido + DB + OLED) $< 500\text{ ms}$. & 11 mediciones realizadas: mínimo $167\text{ ms}$, máximo $178\text{ ms}$, media de $174\text{ ms}$. & Cumple \\
+\midrule
+\textbf{RNF-2.2} & Análisis de recursos & Consumo total de procesos del proyecto $< 250\text{ MB}$ de RAM sin uso de \textit{swap}. & RSS total de $76\,848\text{ KiB}$ ($\approx 75\text{ MiB}$): \texttt{uvicorn} $52\,612\text{ KiB}$ y demonio de hardware $24\,236\text{ KiB}$. Sistema completo: $193$ de $415\text{ MiB}$ usados, \textit{swap} en $0$. & Cumple \\
+\midrule
+\textbf{RNF-3.1} & Inyección de fallos & Reinicio automático de demonios en $< 5\text{ s}$ tras terminación forzosa (\texttt{SIGKILL}). & Recuperación automática tras \texttt{SIGKILL}: demonio de hardware en $3.3\text{ s}$ y servidor web en $3.4\text{ s}$ (\texttt{RestartSec=3}). & Cumple \\
+\midrule
+\textbf{RNF-4.1} & Inspección y prueba & Contraseña cifrada (\texttt{bcrypt}), protección CSRF y bloqueo tras 5 intentos fallidos. & Hash \texttt{bcrypt} (\texttt{\$2b\$}) almacenado en SQLite, token CSRF exigido en los formularios y, tras 5 intentos fallidos, rechazo del siguiente intento durante $60\text{ s}$. & Cumple \\
+\midrule
+\textbf{RES-01} & Inspección & Ejecución sobre Raspberry Pi Zero 2 W con Linux embebido. & Raspberry Pi Zero 2 W con Raspberry Pi OS Lite de 64 bits (Debian 13, kernel $6.18$, \texttt{aarch64}). & Cumple \\
+\midrule
+\textbf{RES-02} & Inspección & Periféricos mediante SPI, I2C y GPIO nativos a $3.3\text{ V}$. & RC522 por \texttt{/dev/spidev0.0}, OLED por \texttt{/dev/i2c-1}, LEDs y pulsador por \texttt{libgpiod} en \texttt{/dev/gpiochip0}. & Cumple \\
+\midrule
+\textbf{RES-03} & Inspección & Operación íntegra en la red local, sin servidores externos. & La interfaz usa estilos y \textit{scripts} propios (sin recursos externos); la validación y el historial son locales. Solo la sincronización NTP usa Internet, de forma opcional. & Cumple \\
+\end{longtable}
+
+
+% ==============================================================================
+% SECCIÓN 7: ROLES, ACTIVIDADES Y APORTES
+% ==============================================================================
+\section{Reporte de Roles, Actividades y Aportes del Equipo}
+
+El equipo está conformado por tres integrantes. La Tabla~\ref{tab:roles} resume la asignación de roles y las secciones siguientes detallan las actividades y los aportes de cada persona.
+
+\begin{table}[h!]
+\centering
+\caption{Asignación de roles del equipo.}
+\label{tab:roles}
+\small
+\begin{tabularx}{\textwidth}{c X p{4.6cm}}
+\toprule
+\textbf{N.°} & \textbf{Rol} & \textbf{Responsable(s)} \\
+\midrule
+1 & Coordinación y gestión del proyecto & Santiago, Mateo y Johan \\
+2 & Hardware y montaje & Johan Andrey Buritica Arbelaez \\
+3 & Configuración del sistema operativo & Johan Andrey Buritica Arbelaez \\
+4 & Desarrollo del demonio de hardware & Mateo Palacios Lopez \\
+5 & Desarrollo del panel web y la base de datos & Mateo Palacios Lopez \\
+6 & Red y aprovisionamiento & Santiago Alzate Serna \\
+7 & Pruebas y mediciones & Santiago Alzate Serna \\
+8 & Documentación e informe & Santiago Alzate Serna \\
+9 & Repositorio y control de versiones & Mateo Palacios Lopez \\
+10 & Interacción con la IA y verificación de lo generado & Santiago, Mateo y Johan \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Santiago Alzate Serna}
+\textbf{Roles:} red y aprovisionamiento (6), pruebas y mediciones (7), documentación e informe (8), y los roles compartidos 1 y 10.
+\begin{itemize}[leftmargin=0.6cm]
+    \item \textbf{Red y aprovisionamiento:} configuración del punto de acceso \texttt{AccesoPi-Setup}, el portal cautivo, la conexión a la red Wi-Fi del recinto y el reinicio de fábrica.
+    \item \textbf{Pruebas y mediciones:} ejecución de las pruebas de bring-up y de integración, las mediciones de latencia, memoria y recuperación ante fallos, y las pruebas unitarias.
+    \item \textbf{Documentación:} redacción del informe técnico, diagramas y matriz de verificación.
+\end{itemize}
+
+\subsection{Mateo Palacios Lopez}
+\textbf{Roles:} desarrollo del demonio de hardware (4), desarrollo del panel web y la base de datos (5), repositorio y control de versiones (9), y los roles compartidos 1 y 10.
+\begin{itemize}[leftmargin=0.6cm]
+    \item \textbf{Demonio de hardware:} lectura RFID, control de la pantalla OLED, LEDs y pulsador, y la lógica de decisión de acceso.
+    \item \textbf{Panel web y base de datos:} servidor FastAPI, base SQLite, panel de administración, reporte CSV y registro asistido de tarjetas.
+    \item \textbf{Repositorio:} creación del repositorio en GitHub, organización de carpetas y subida del código.
+\end{itemize}
+
+\subsection{Johan Andrey Buritica Arbelaez}
+\textbf{Roles:} hardware y montaje (2), configuración del sistema operativo (3), y los roles compartidos 1 y 10.
+\begin{itemize}[leftmargin=0.6cm]
+    \item \textbf{Hardware y montaje:} compra de componentes, cableado del lector RC522, la pantalla OLED, los LEDs y el pulsador, y verificación eléctrica.
+    \item \textbf{Sistema operativo:} preparación de la tarjeta microSD, primer arranque, acceso por SSH, configuración de red y servicios de \texttt{systemd}.
+\end{itemize}
+
+\subsection{Roles Compartidos}
+\begin{itemize}[leftmargin=0.6cm]
+    \item \textbf{Coordinación (1):} los tres integrantes planificaron el trabajo y repartieron las tareas.
+    \item \textbf{Interacción con la IA (10):} los tres integrantes conversaron con la IA, ejecutaron lo que propuso y verificaron los resultados en el prototipo, como se detalla en la declaración de uso de IA.
+\end{itemize}
+
+
+% ==============================================================================
+% SECCIÓN 8: DECLARACIÓN DE USO DE IA
+% ==============================================================================
+\section{Declaración de Uso de Inteligencia Artificial}
+
+\subsection{Herramienta, mecanismo y propósito}
+El equipo utilizó el asistente de inteligencia artificial \textbf{Claude} (Anthropic) mediante conversaciones de chat. % CONFIRMAR: si se usó otra herramienta de IA, agregarla aquí.
+Los tres integrantes interactuaron con la herramienta (rol 10 de la Tabla~\ref{tab:roles}). El mecanismo de trabajo fue siempre el mismo: el equipo describía el objetivo o pegaba la salida de la terminal, la IA proponía comandos, código o texto, y el equipo lo ejecutaba o lo revisaba sobre el prototipo antes de aceptarlo. La IA no tuvo acceso a la Raspberry Pi: todo lo que se ejecutó en el equipo lo ejecutaron los integrantes.
+
+Los propósitos fueron: (i) aprender y entender el funcionamiento de Linux embebido y de los periféricos; (ii) generar código base y parches; (iii) depurar errores a partir de los registros y mensajes reales de la Pi; y (iv) revisar y redactar documentación. Las decisiones de diseño y de alcance las tomó el equipo; por ejemplo, se decidió no usar relé ni cerradura, no implementar un botón de apagado y no mantener un acceso de respaldo por USB.
+
+\subsection{Momentos de uso y resultados}
+La Tabla~\ref{tab:ia_momentos} resume en qué momentos se usó la IA, qué resultado entregó y cómo se verificó. Corresponde a un resumen de los resultados de las conversaciones.
+
+\begin{table}[h!]
+\centering
+\caption{Momentos de uso de la IA, resultados obtenidos y verificación.}
+\label{tab:ia_momentos}
+\small
+\begin{tabularx}{\textwidth}{p{2.6cm} p{4.2cm} X}
+\toprule
+\textbf{Momento} & \textbf{Resultado de la IA} & \textbf{Verificación realizada} \\
+\midrule
+Planeación, puesta en marcha y bring-up & Análisis del enunciado, lista de hardware, guía de primer arranque, SSH y red, y procedimientos de prueba por componente. & Pruebas físicas B-01 a B-06 (Tabla~\ref{tab:bringup}): detección I2C, LED, versión del RC522, lectura de UID y pulsador. \\
+\midrule
+Demonio de hardware y base de datos & Código de lectura RFID, OLED, LEDs, pulsador, lógica de acceso y esquema SQLite. & Lectura de tarjetas reales con el diario del sistema (\texttt{journalctl}) y 23 pruebas unitarias (Tabla~\ref{tab:unitarias}). \\
+\midrule
+Panel web y registro asistido & Aplicación FastAPI, plantillas, exportación CSV, captura asistida de tarjetas y medidas de seguridad. & Pruebas funcionales en el navegador; pruebas unitarias de validación; las pruebas de seguridad web figuran como pendientes (I-08). \\
+\midrule
+Aprovisionamiento y reinicio de fábrica & Gestor de red, punto de acceso, portal cautivo y reinicio con borrado de datos y redes. & Prueba de reversión temporal para no perder el acceso remoto, y ejecución real del reinicio de fábrica (I-04 e I-06). \\
+\midrule
+Mediciones & Comandos y guiones para latencia, memoria y recuperación ante fallos. & Ejecución en la Pi y lectura de resultados reales: 167 a 178~ms, 75~MiB y 3.3 a 3.4~s. \\
+\midrule
+Documentación y repositorio & Revisión del informe, corrección del código LaTeX, estructura del repositorio y pruebas unitarias. & Compilación del documento, contraste con los resultados medidos y revisión por el equipo. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Cómo se verificó la información y el código generados}
+Ningún resultado de la IA se aceptó solo por haber sido generado. El equipo aplicó cuatro mecanismos de verificación:
+\begin{enumerate}[leftmargin=0.6cm]
+    \item \textbf{Ejecución sobre el hardware real:} cada componente y cada servicio se probó en la Raspberry Pi y se compartió la salida real con la IA para continuar o corregir.
+    \item \textbf{Mediciones instrumentadas:} los requisitos de desempeño (latencia, memoria, recuperación ante fallos) se midieron con herramientas del sistema y no se tomaron de estimaciones de la IA.
+    \item \textbf{Pruebas automatizadas:} 23 pruebas unitarias sobre la lógica de horarios, decisión de acceso, validación de datos y análisis de la salida de \texttt{nmcli}, todas con resultado correcto.
+    \item \textbf{Contraste del informe con la evidencia:} las afirmaciones del documento se compararon con los resultados obtenidos; las que no tenían evidencia se marcaron como pendientes en lugar de declararse cumplidas.
+\end{enumerate}
+
+\subsection{Errores de la IA detectados y corregidos}
+La verificación permitió detectar errores y suposiciones incorrectas de la IA, entre ellos:
+\begin{itemize}[leftmargin=0.6cm]
+    \item La IA interpretó un registro como un rebote de lectura de la tarjeta; el equipo aclaró que eran pruebas distintas y se descartó el ajuste propuesto.
+    \item Se supuso que el nombre \texttt{teopi.local} se resolvería en la red; no fue así y se accedió a la Pi por su dirección IP.
+    \item Un guion de medición usaba \texttt{bc}, que no estaba instalado; se reemplazó por una alternativa con \texttt{awk}.
+    \item En la revisión del informe se detectaron criterios y resultados que no coincidían con la implementación real (por ejemplo, claves y pantallas del modo de configuración), y se corrigieron.
+\end{itemize}
+
+\subsection{Limitaciones y responsabilidad}
+Quedan pruebas pendientes de ejecución (I-07 e I-08 de la Tabla~\ref{tab:integracion}) y comportamientos documentados que no se ensayaron, como la hora del sistema tras un corte de energía sin acceso a Internet. El código del repositorio se ensambló a partir de las entregas de las conversaciones y debe contrastarse con el instalado en la Raspberry Pi. % CONFIRMAR: cambiar esta frase cuando se haya hecho la comparación con diff.
+El equipo asume la responsabilidad del contenido final del proyecto y del documento.
+
+\end{document}

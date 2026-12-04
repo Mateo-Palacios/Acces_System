@@ -21,6 +21,7 @@ Proyecto de *Programación de Sistemas Linux Embebidos* – Manizales, Colombia.
 | `systemd/` | unidades `accesopi-{boot,hw,web,apply,reset}.service` (`/etc/systemd/system`) |
 | `scripts/` | `crear_ap.sh` (perfil del AP, una sola vez) |
 | `etc/` | `sudoers.d/accesopi`, `NetworkManager/dnsmasq-shared.d/accesopi-captive.conf` |
+| `tests/` | `test_unitarias.py` |
 | `docs/` | informe técnico (LaTeX/PDF) |
 
 ## Pinout
@@ -52,6 +53,9 @@ LED verde GPIO17 (pin 11) · LED rojo GPIO27 (pin 13) · Pulsador GPIO23 (pin 16
 
 > Nota: la clave del AP (`AccesoPi2026`) es fija y está en `scripts/crear_ap.sh`; es una limitación
 > declarada en el informe.
+
+## Pruebas
+`python3 tests/test_unitarias.py -v` ejecuta 23 pruebas unitarias de la lógica (horarios incluidos los nocturnos, decisión de acceso, validación de UID y horarios, CSV seguro, parser de `nmcli`). No requieren hardware.
 
 ## Seguridad
 No se versionan `accesopi.db`, `config.json` ni `secret.key` (ver `.gitignore`).
