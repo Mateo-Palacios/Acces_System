@@ -1,0 +1,16 @@
+# Datos y secretos del equipo (NUNCA subir)
+*.db
+*.db-wal
+*.db-shm
+config.json
+secret.key
+wifi_pending.json
+# Python
+venv/
+__pycache__/
+*.pyc
+# LaTeX
+*.aux
+*.log
+*.out
+*.toc

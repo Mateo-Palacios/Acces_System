@@ -1,0 +1,5 @@
+[Unit]
+Description=AccesoPi - Reset de fabrica
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/accesopi/bin/accesopi_net.py reset

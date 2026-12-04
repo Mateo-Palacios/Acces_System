@@ -1,0 +1,13 @@
+[Unit]
+Description=AccesoPi - Gestor de arranque (AP o modo cliente)
+After=NetworkManager.service
+Wants=NetworkManager.service
+Before=accesopi-hw.service accesopi-web.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /opt/accesopi/bin/accesopi_net.py boot
+
+[Install]
+WantedBy=multi-user.target

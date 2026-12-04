@@ -1,0 +1,16 @@
+[Unit]
+Description=AccesoPi - Demonio de hardware (RFID, OLED, LEDs, pulsador)
+After=multi-user.target
+
+[Service]
+Type=simple
+User=teopi
+Group=teopi
+SupplementaryGroups=spi i2c gpio
+WorkingDirectory=/opt/accesopi
+ExecStart=/opt/accesopi/venv/bin/python /opt/accesopi/bin/accesopi_hw.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

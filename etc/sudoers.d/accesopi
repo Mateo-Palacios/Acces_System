@@ -1,0 +1,1 @@
+teopi ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block accesopi-apply.service, /usr/bin/systemctl start --no-block accesopi-reset.service
